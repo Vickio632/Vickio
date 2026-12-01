@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>NEON ARENA // Fast-Paced Browser FPS</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <!-- Menu Overlay -->
+  <div id="overlay">
+    <h1>NEON ARENA</h1>
+    <p class="sub">
+      High-speed 3D browser arena shooter. Slide, dash, and switch weapons
+      to rack up eliminations against arena bots.
+    </p>
+    <button id="play-btn">CLICK TO PLAY</button>
+    <div class="controls-grid">
+      <div><b>WASD</b> — Move</div>
+      <div><b>SPACE</b> — Jump / Double Jump</div>
+      <div><b>SHIFT</b> — Speed Dash</div>
+      <div><b>LEFT CLICK</b> — Shoot</div>
+      <div><b>RIGHT CLICK</b> — Sniper Zoom</div>
+      <div><b>1 / 2 / 3</b> — Switch Weapons</div>
+      <div><b>R</b> — Reload</div>
+      <div><b>ESC</b> — Pause</div>
+    </div>
+  </div>
+
+  <!-- Sniper Scope -->
+  <div id="scope-overlay"></div>
+
+  <!-- Heads-Up Display -->
+  <div id="hud">
+    <div id="top-bar">
+      <div class="stat">KILLS: <span id="kills-val">0</span></div>
+      <div class="stat">STREAK: <span id="streak-val">0</span></div>
+    </div>
+
+    <div id="crosshair"></div>
+    <div id="hitmarker"></div>
+
+    <div id="bottom-left">
+      <div class="hud-label">SHIELD</div>
+      <div id="health-val">100</div>
+      <div class="hud-label" style="margin-top:6px;">DASH ENERGY</div>
+      <div id="dash-bar-wrap"><div id="dash-bar"></div></div>
+    </div>
+
+    <div id="bottom-right">
+      <div id="weapon-name">PULSE RIFLE</div>
+      <div id="ammo-val">30 / 30</div>
+      <div id="weapon-keys">[1] RIFLE &nbsp; [2] SNIPER &nbsp; [3] ROCKET</div>
+    </div>
+  </div>
+
+  <!-- Three.js Import Map -->
+  <script type="importmap">
+    {
+      "imports": {
+        "three": "https://unpkg.com",
+        "three/addons/": "https://unpkg.com"
+      }
+    }
+  </script>
+  <script type="module" src="game.js"></script>
+</body>
+</html>
