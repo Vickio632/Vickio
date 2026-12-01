@@ -1,529 +1,407 @@
-import * as THREE from 'three';
-import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
-
-// --- SCENE & RENDERER ---
-const scene = new THREE.Scene();
-scene.background = new THREE.Color(0x0b0e17);
-scene.fog = new THREE.FogExp2(0x0b0e17, 0.012);
-
-const camera = new THREE.PerspectiveCamera(
-  75,
-  window.innerWidth / window.innerHeight,
-  0.1,
-  1000
-);
-
-const renderer = new THREE.WebGLRenderer({ antialias: true });
-renderer.setSize(window.innerWidth, window.innerHeight);
-renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
-renderer.shadowMap.enabled = true;
-document.body.appendChild(renderer.domElement);
-
-// --- LIGHTING ---
-const hemiLight = new THREE.HemisphereLight(0x88ccff, 0x111625, 1.1);
-scene.add(hemiLight);
-
-const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
-dirLight.position.set(40, 80, 30);
-dirLight.castShadow = true;
-dirLight.shadow.mapSize.set(2048, 2048);
-scene.add(dirLight);
-
-// --- ARENA & OBSTACLES ---
-const floorGeo = new THREE.PlaneGeometry(160, 160);
-const floorMat = new THREE.MeshStandardMaterial({
-  color: 0x131826,
-  roughness: 0.7
-});
-const floor = new THREE.Mesh(floorGeo, floorMat);
-floor.rotation.x = -Math.PI / 2;
-floor.receiveShadow = true;
-scene.add(floor);
-
-const grid = new THREE.GridHelper(160, 40, 0x00ffcc, 0x1f293d);
-grid.position.y = 0.02;
-scene.add(grid);
-
-function createBlock(x, y, z, w, h, d, color = 0x1e2638, edgeColor = 0x00ffcc) {
-  const geo = new THREE.BoxGeometry(w, h, d);
-  const mat = new THREE.MeshStandardMaterial({
-    color,
-    roughness: 0.4,
-    metalness: 0.2
-  });
-  const mesh = new THREE.Mesh(geo, mat);
-  mesh.position.set(x, y, z);
-  mesh.castShadow = true;
-  mesh.receiveShadow = true;
-
-  const edges = new THREE.EdgesGeometry(geo);
-  const line = new THREE.LineSegments(
-    edges,
-    new THREE.LineBasicMaterial({ color: edgeColor })
-  );
-  mesh.add(line);
-  scene.add(mesh);
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: none;
 }
 
-// Outer Walls
-createBlock(0, 8, -80, 160, 16, 2, 0x111624, 0xff2a6d);
-createBlock(0, 8, 80, 160, 16, 2, 0x111624, 0xff2a6d);
-createBlock(-80, 8, 0, 2, 16, 160, 0x111624, 0xff2a6d);
-createBlock(80, 8, 0, 2, 16, 160, 0x111624, 0xff2a6d);
-
-// Arena Cover & Platforms
-createBlock(0, 2, 0, 10, 4, 10, 0x1b2336, 0x00ffcc);
-createBlock(0, 5.5, 0, 4, 3, 4, 0x1b2336, 0xff2a6d);
-createBlock(-22, 3, -22, 8, 6, 8);
-createBlock(22, 3, -22, 8, 6, 8);
-createBlock(-22, 3, 22, 8, 6, 8);
-createBlock(22, 3, 22, 8, 6, 8);
-createBlock(0, 1.5, -38, 18, 3, 4, 0x1b2336, 0x00ffcc);
-createBlock(0, 1.5, 38, 18, 3, 4, 0x1b2336, 0x00ffcc);
-createBlock(-42, 4, 0, 6, 8, 20, 0x1b2336, 0xff2a6d);
-createBlock(42, 4, 0, 6, 8, 20, 0x1b2336, 0xff2a6d);
-
-// --- FIRST PERSON WEAPON VIEWMODEL ---
-const weaponGroup = new THREE.Group();
-camera.add(weaponGroup);
-scene.add(camera);
-
-const gunBody = new THREE.Mesh(
-  newTHREE.BoxGeometry(0.14, 0.16, 0.65),
-  new THREE.MeshStandardMaterial({
-    color: 0x22293a,
-    metalness: 0.7,
-    roughness: 0.2
-  })
-);
-const gunStripe = new THREE.Mesh(
-  new THREE.BoxGeometry(0.146, 0.03, 0.66),
-  new THREE.MeshBasicMaterial({ color: 0x00ffcc })
-);
-gunStripe.position.y = 0.03;
-weaponGroup.add(gunBody, gunStripe);
-weaponGroup.position.set(0.32, -0.26, -0.5);
-// --- WEAPONS ---
-const weapons = [
-  {
-    name: 'PULSE RIFLE',
-    damage: 28,
-    fireRate: 110,
-    mag: 30,
-    ammo: 30,
-    spread: 0.015,
-    auto: true,
-    color: 0x00ffcc,
-    type: 'hitscan'
-  },
-  {
-    name: 'RAIL SNIPER',
-    damage: 110,
-    fireRate: 850,
-    mag: 5,
-    ammo: 5,
-    spread: 0.001,
-    auto: false,
-    color: 0x38bdf8,
-    type: 'hitscan'
-  },
-  {
-    name: 'PLASMA LAUNCHER',
-    damage: 120,
-    fireRate: 750,
-    mag: 4,
-    ammo: 4,
-    spread: 0.01,
-    auto: false,
-    color: 0xff2a6d,
-    type: 'rocket'
-  }
-];
-
-let currentWep = 0;
-let lastShot = 0;
-let isFiring = false;
-let isScoped = false;
-let isReloading = false;
-
-function switchWeapon(idx) {
-  if (isReloading) return;
-  currentWep = idx;
-  const w = weapons[currentWep];
-  gunStripe.material.color.setHex(w.color);
-  const nameEl = document.getElementById('weapon-name');
-  nameEl.innerText = w.name;
-  nameEl.style.color = '#' + w.color.toString(16).padStart(6, '0');
-  updateHUD();
-  setScope(false);
+body {
+  overflow: hidden;
+  background: #090a0f;
+  font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif;
+  color: #fff;
 }
 
-function setScope(active) {
-  isScoped = active && currentWep === 1;
-  camera.fov = isScoped ? 30 : 75;
-  camera.updateProjectionMatrix();
-  const scopeEl = document.getElementById('scope-overlay');
-  scopeEl.style.display = isScoped ? 'block' : 'none';
-  weaponGroup.visible = !isScoped;
+canvas { display: block; }
+
+#overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(9, 10, 15, 0.95);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  z-index: 50;
+  padding: 12px;
+  overflow-y: auto;
 }
 
-// --- CONTROLS & PLAYER PHYSICS ---
-const controls = new PointerLockControls(camera, document.body);
-const overlay = document.getElementById('overlay');
-const hud = document.getElementById('hud');
-
-document.getElementById('play-btn').addEventListener('click', () => {
-  controls.lock();
-});
-
-controls.addEventListener('lock', () => {
-  overlay.style.display = 'none';
-  hud.style.display = 'block';
-});
-
-controls.addEventListener('unlock', () => {
-  overlay.style.display = 'flex';
-  hud.style.display = 'none';
-  setScope(false);
-});
-
-const keys = {};
-document.addEventListener('keydown', (e) => {
-  keys[e.code] = true;
-  if (e.code === 'Digit1') switchWeapon(0);
-  if (e.code === 'Digit2') switchWeapon(1);
-  if (e.code === 'Digit3') switchWeapon(2);
-  if (e.code === 'KeyR') reloadWeapon();
-  if (e.code === 'Space') jump();
-  if (e.code === 'ShiftLeft') dash();
-});
-
-document.addEventListener('keyup', (e) => {
-  keys[e.code] = false;
-});
-
-document.addEventListener('mousedown', (e) => {
-  if (!controls.isLocked) return;
-  if (e.button === 0) {
-    isFiring = true;
-    shoot();
-  }
-  if (e.button === 2) setScope(true);
-});
-
-document.addEventListener('mouseup', (e) => {
-  if (e.button === 0) isFiring = false;
-  if (e.button === 2) setScope(false);
-});
-
-document.addEventListener('contextmenu', (e) => e.preventDefault());
-
-const player = {
-  pos: new THREE.Vector3(0, 2.5, 55),
-  vel: new THREE.Vector3(),
-  height: 2.5,
-  jumps: 0,
-  dashEnergy: 100,
-  health: 100,
-  kills: 0,
-  streak: 0
-};
-camera.position.copy(player.pos);
-
-function jump() {
-  if (!controls.isLocked || player.jumps >= 2) return;
-  player.vel.y = 13.5;
-  player.jumps++;
+.header-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 10px;
 }
 
-function dash() {
-  if (!controls.isLocked || player.dashEnergy < 35) return;
-  player.dashEnergy -= 35;
-  const forward = new THREE.Vector3();
-  camera.getWorldDirection(forward);
-  forward.y = 0;
-  forward.normalize();
-  player.vel.addScaledVector(forward, 32);
+h1 {
+  font-size: 28px;
+  letter-spacing: 2px;
+  color: #00ffcc;
 }
 
-function reloadWeapon() {
-  const w = weapons[currentWep];
-  if (isReloading || w.ammo === w.mag) return;
-  isReloading = true;
-  document.getElementById('ammo-val').innerText = 'RELOADING...';
-  weaponGroup.rotation.x = -0.7;
-
-  setTimeout(() => {
-    w.ammo = w.mag;
-    isReloading = false;
-    weaponGroup.rotation.x = 0;
-    updateHUD();
-  }, 900);
-}
-// --- ENEMY BOTS ---
-const bots = [];
-const botGeo = new THREE.BoxGeometry(1.4, 2.6, 1.4);
-
-function spawnBot() {
-  const mat = new THREE.MeshStandardMaterial({
-    color: 0xff2a6d,
-    emissive: 0x440518
-  });
-  const mesh = new THREE.Mesh(botGeo, mat);
-  const angle = Math.random() * Math.PI * 2;
-  const dist = 25 + Math.random() * 42;
-  mesh.position.set(Math.cos(angle) * dist, 1.3, Math.sin(angle) * dist);
-  mesh.castShadow = true;
-  scene.add(mesh);
-
-  bots.push({
-    mesh,
-    hp: 100,
-    speed: 7 + Math.random() * 4,
-    strafeDir: Math.random() > 0.5 ? 1 : -1,
-    changeTimer: 0
-  });
+.coin-pill {
+  background: #1e2436;
+  border: 1px solid #facc15;
+  color: #facc15;
+  padding: 6px 14px;
+  border-radius: 20px;
+  font-weight: 800;
+  font-size: 14px;
 }
 
-for (let i = 0; i < 7; i++) spawnBot();
-
-// --- PROJECTILES & TRACERS ---
-const tracers = [];
-const rockets = [];
-
-function createTracer(start, end, color) {
-  const geo = new THREE.BufferGeometry().setFromPoints([start, end]);
-  const mat = new THREE.LineBasicMaterial({
-    color,
-    transparent: true,
-    opacity: 0.9
-  });
-  const line = new THREE.Line(geo, mat);
-  scene.add(line);
-  tracers.push({ line, life: 0.12 });
+/* Multiplayer Panel */
+.mp-panel {
+  background: #131929;
+  border: 1px solid #2b3854;
+  border-radius: 8px;
+  padding: 10px;
+  width: 100%;
+  max-width: 680px;
+  margin-bottom: 10px;
 }
 
-function showHitmarker() {
-  const hm = document.getElementById('hitmarker');
-  hm.style.opacity = '1';
-  setTimeout(() => {
-    hm.style.opacity = '0';
-  }, 100);
+.mp-tabs {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
 }
 
-function damageBot(bot, amount) {
-  bot.hp -= amount;
-  showHitmarker();
-  bot.mesh.material.emissive.setHex(0xffffff);
-
-  setTimeout(() => {
-    if (bot.mesh) bot.mesh.material.emissive.setHex(0x440518);
-  }, 60);
-
-  if (bot.hp <= 0) {
-    scene.remove(bot.mesh);
-    const idx = bots.indexOf(bot);
-    if (idx > -1) bots.splice(idx, 1);
-    player.kills++;
-    player.streak++;
-    updateHUD();
-    setTimeout(spawnBot, 1000);
-  }
+.mode-btn {
+  flex: 1;
+  padding: 8px;
+  background: #0b0e17;
+  color: #94a3b8;
+  border: 1px solid #2b3854;
+  border-radius: 6px;
+  font-weight: 700;
+  font-size: 12px;
 }
 
-// --- SHOOTING LOGIC ---
-const raycaster = new THREE.Raycaster();
-
-function shoot() {
-  if (!controls.isLocked || isReloading) return;
-  const w = weapons[currentWep];
-  const now = performance.now();
-  if (now - lastShot < w.fireRate) return;
-  if (w.ammo <= 0) {
-    reloadWeapon();
-    return;
-  }
-
-  lastShot = now;
-  w.ammo--;
-  updateHUD();
-
-  weaponGroup.position.z = -0.36;
-  weaponGroup.rotation.x = 0.08;
-
-  const spreadX = (Math.random() - 0.5) * w.spread;
-  const spreadY = (Math.random() - 0.5) * w.spread;
-  raycaster.setFromCamera(new THREE.Vector2(spreadX, spreadY), camera);
-
-  const muzzlePos = new THREE.Vector3();
-  weaponGroup.getWorldPosition(muzzlePos);
-
-  if (w.type === 'hitscan') {
-    const botMeshes = bots.map((b) => b.mesh);
-    const hits = raycaster.intersectObjects(botMeshes, false);
-    let endPoint = raycaster.ray.origin
-      .clone()
-      .addScaledVector(raycaster.ray.direction, 140);
-
-    if (hits.length > 0) {
-      endPoint = hits[0].point;
-      const hitBot = bots.find((b) => b.mesh === hits[0].object);
-      if (hitBot) damageBot(hitBot, w.damage);
-    }
-    createTracer(muzzlePos, endPoint, w.color);
-  } else if (w.type === 'rocket') {
-    const rocketMesh = new THREE.Mesh(
-      new THREE.SphereGeometry(0.22, 8, 8),
-      new THREE.MeshBasicMaterial({ color: 0xff2a6d })
-    );
-    rocketMesh.position.copy(muzzlePos);
-    scene.add(rocketMesh);
-    rockets.push({
-      mesh: rocketMesh,
-      vel: raycaster.ray.direction.clone().multiplyScalar(55),
-      life: 3.0
-    });
-  }
-
-  if (w.ammo === 0) reloadWeapon();
+.mode-btn.active {
+  background: #00ffcc;
+  color: #090a0f;
+  border-color: #00ffcc;
 }
 
-function updateHUD() {
-  const w = weapons[currentWep];
-  document.getElementById('ammo-val').innerText = `${w.ammo} / ${w.mag}`;
-  document.getElementById('kills-val').innerText = player.kills;
-  document.getElementById('streak-val').innerText = player.streak;
-  document.getElementById('health-val').innerText = Math.max(
-    0,
-    Math.ceil(player.health)
-  );
-}
-// --- MAIN GAME LOOP ---
-let prevTime = performance.now();
-
-function animate() {
-  requestAnimationFrame(animate);
-  const now = performance.now();
-  const dt = Math.min((now - prevTime) / 1000, 0.05);
-  prevTime = now;
-
-  if (controls.isLocked) {
-    if (isFiring && weapons[currentWep].auto) shoot();
-
-    weaponGroup.position.z += (-0.5 - weaponGroup.position.z) * 15 * dt;
-    weaponGroup.rotation.x += (0 - weaponGroup.rotation.x) * 15 * dt;
-
-    player.dashEnergy = Math.min(100, player.dashEnergy + 22 * dt);
-    document.getElementById('dash-bar').style.width = player.dashEnergy + '%';
-
-    const forward = new THREE.Vector3();
-    camera.getWorldDirection(forward);
-    forward.y = 0;
-    forward.normalize();
-
-    const right = new THREE.Vector3()
-      .crossVectors(forward, camera.up)
-      .normalize();
-    const moveDir = new THREE.Vector3();
-
-    if (keys['KeyW']) moveDir.add(forward);
-    if (keys['KeyS']) moveDir.sub(forward);
-    if (keys['KeyD']) moveDir.add(right);
-    if (keys['KeyA']) moveDir.sub(right);
-    if (moveDir.lengthSq() > 0) moveDir.normalize();
-
-    const moveSpeed = 16;
-    player.vel.x += (moveDir.x * moveSpeed - player.vel.x) * 10 * dt;
-    player.vel.z += (moveDir.z * moveSpeed - player.vel.z) * 10 * dt;
-    player.vel.y -= 34 * dt;
-
-    player.pos.addScaledVector(player.vel, dt);
-    player.pos.x = THREE.MathUtils.clamp(player.pos.x, -77, 77);
-    player.pos.z = THREE.MathUtils.clamp(player.pos.z, -77, 77);
-
-    if (player.pos.y <= player.height) {
-      player.pos.y = player.height;
-      player.vel.y = 0;
-      player.jumps = 0;
-    }
-    camera.position.copy(player.pos);
-
-    // Update Bots
-    for (const bot of bots) {
-      bot.changeTimer -= dt;
-      if (bot.changeTimer <= 0) {
-        bot.strafeDir *= -1;
-        bot.changeTimer = 1.2 + Math.random() * 1.5;
-      }
-      const toPlayer = new THREE.Vector3().subVectors(
-        player.pos,
-        bot.mesh.position
-      );
-      toPlayer.y = 0;
-      const dist = toPlayer.length();
-      toPlayer.normalize();
-
-      const strafe = new THREE.Vector3(
-        -toPlayer.z,
-        0,
-        toPlayer.x
-      ).multiplyScalar(bot.strafeDir);
-
-      const botMove = toPlayer
-        .multiplyScalar(dist > 14 ? 0.6 : -0.3)
-        .add(strafe);
-      bot.mesh.position.addScaledVector(botMove.normalize(), bot.speed * dt);
-      bot.mesh.position.x = THREE.MathUtils.clamp(bot.mesh.position.x, -76, 76);
-      bot.mesh.position.z = THREE.MathUtils.clamp(bot.mesh.position.z, -76, 76);
-      bot.mesh.lookAt(player.pos.x, bot.mesh.position.y, player.pos.z);
-    }
-
-    // Update Rockets
-    for (let i = rockets.length - 1; i >= 0; i--) {
-      const r = rockets[i];
-      r.mesh.position.addScaledVector(r.vel, dt);
-      r.life -= dt;
-
-      let exploded =
-        r.life <= 0 ||
-        r.mesh.position.y <= 0.2 ||
-        Math.abs(r.mesh.position.x) > 78 ||
-        Math.abs(r.mesh.position.z) > 78;
-
-      for (const bot of bots) {
-        if (r.mesh.position.distanceTo(bot.mesh.position) < 2.2) {
-          exploded = true;
-        }
-      }
-
-      if (exploded) {
-        for (let j = bots.length - 1; j >= 0; j--) {
-          const d = r.mesh.position.distanceTo(bots[j].mesh.position);
-          if (d < 9) damageBot(bots[j], 120 * (1 - d / 9));
-        }
-        scene.remove(r.mesh);
-        rockets.splice(i, 1);
-      }
-    }
-
-    // Update Tracers
-    for (let i = tracers.length - 1; i >= 0; i--) {
-      tracers[i].life -= dt;
-      tracers[i].line.material.opacity = tracers[i].life / 0.12;
-      if (tracers[i].life <= 0) {
-        scene.remove(tracers[i].line);
-        tracers.splice(i, 1);
-      }
-    }
-  }
-
-  renderer.render(scene, camera);
+#p2p-controls {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
 }
 
-window.addEventListener('resize', () => {
-  camera.aspect = window.innerWidth / window.innerHeight;
-  camera.updateProjectionMatrix();
-  renderer.setSize(window.innerWidth, window.innerHeight);
-});
+.room-row {
+  display: flex;
+  gap: 8px;
+  justify-content: center;
+  align-items: center;
+}
 
-animate();
+.room-row button {
+  padding: 8px 14px;
+  background: #38bdf8;
+  color: #090a0f;
+  border: none;
+  border-radius: 5px;
+  font-weight: 800;
+  font-size: 12px;
+}
+
+#my-room-code {
+  font-weight: 800;
+  color: #00ffcc;
+  font-size: 15px;
+  letter-spacing: 2px;
+}
+
+#join-code-input {
+  padding: 8px;
+  border-radius: 5px;
+  border: 1px solid #334155;
+  background: #0b0e17;
+  color: #fff;
+  text-transform: uppercase;
+  font-weight: 700;
+  width: 190px;
+  touch-action: auto;
+  user-select: text;
+  -webkit-user-select: text;
+}
+
+#net-status {
+  font-size: 12px;
+  color: #facc15;
+}
+
+/* Loadout Selectors */
+.selectors {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(145px, 1fr));
+  gap: 8px;
+  width: 100%;
+  max-width: 680px;
+  margin-bottom: 12px;
+}
+
+.sel-box {
+  background: #141a29;
+  border: 1px solid rgba(0, 255, 204, 0.3);
+  border-radius: 6px;
+  padding: 6px 8px;
+  text-align: left;
+}
+
+.sel-box label {
+  display: block;
+  font-size: 10px;
+  color: #00ffcc;
+  font-weight: 700;
+  margin-bottom: 3px;
+}
+
+.sel-box select {
+  width: 100%;
+  background: #0b0e17;
+  color: #fff;
+  border: 1px solid #2b364f;
+  padding: 5px;
+  border-radius: 4px;
+  font-size: 12px;
+  touch-action: auto;
+}
+
+#unlock-btn {
+  padding: 10px 28px;
+  margin-bottom: 8px;
+  font-size: 14px;
+  font-weight: 800;
+  color: #090a0f;
+  background: #facc15;
+  border: none;
+  border-radius: 6px;
+}
+
+#play-btn {
+  padding: 12px 44px;
+  font-size: 18px;
+  font-weight: 800;
+  letter-spacing: 2px;
+  color: #090a0f;
+  background: #00ffcc;
+  border: none;
+  border-radius: 8px;
+  box-shadow: 0 0 20px rgba(0, 255, 204, 0.5);
+}
+
+/* HUD */
+#hud {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+  z-index: 10;
+}
+
+#crosshair {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: 16px;
+  height: 16px;
+}
+
+#crosshair::before, #crosshair::after {
+  content: '';
+  position: absolute;
+  background: #00ffcc;
+}
+
+#crosshair::before { top: 7px; left: 0; width: 16px; height: 2px; }
+#crosshair::after { top: 0; left: 7px; width: 2px; height: 16px; }
+
+#hitmarker {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%) rotate(45deg);
+  width: 22px;
+  height: 22px;
+  opacity: 0;
+  transition: opacity 0.08s;
+}
+
+#hitmarker::before, #hitmarker::after {
+  content: '';
+  position: absolute;
+  background: #ff2a6d;
+}
+
+#hitmarker::before { top: 10px; left: 0; width: 22px; height: 2px; }
+#hitmarker::after { top: 0; left: 10px; width: 2px; height: 22px; }
+
+#top-bar {
+  position: absolute;
+  top: 10px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  background: rgba(15, 20, 35, 0.85);
+  padding: 6px 14px;
+  border-radius: 6px;
+  border: 1px solid rgba(0, 255, 204, 0.3);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+#top-bar span { color: #00ffcc; }
+
+#menu-btn {
+  pointer-events: auto;
+  background: #ff2a6d;
+  color: #fff;
+  border: none;
+  padding: 4px 10px;
+  border-radius: 4px;
+  font-weight: 700;
+  font-size: 11px;
+}
+
+#top-left {
+  position: absolute;
+  top: 10px;
+  left: 12px;
+  background: rgba(15, 20, 35, 0.85);
+  padding: 6px 12px;
+  border-left: 3px solid #00ffcc;
+  border-radius: 4px;
+  font-size: 13px;
+}
+
+#dash-bar-wrap { width: 90px; height: 5px; background: #1e2738; margin-top: 4px; }
+#dash-bar { width: 100%; height: 100%; background: #ff2a6d; }
+
+#top-right {
+  position: absolute;
+  top: 10px;
+  right: 12px;
+  text-align: right;
+  background: rgba(15, 20, 35, 0.85);
+  padding: 6px 12px;
+  border-right: 3px solid #ff2a6d;
+  border-radius: 4px;
+}
+
+#weapon-name { font-size: 12px; font-weight: 700; color: #ff2a6d; }
+#ammo-val { font-size: 18px; font-weight: 800; }
+
+#joystick-zone {
+  position: absolute;
+  bottom: 20px;
+  left: 20px;
+  width: 130px;
+  height: 130px;
+  pointer-events: auto;
+}
+
+#joystick-base {
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+  border: 2px solid rgba(0, 255, 204, 0.35);
+  position: relative;
+}
+
+#joystick-stick {
+  width: 50px;
+  height: 50px;
+  border-radius: 50%;
+  background: rgba(0, 255, 204, 0.6);
+  position: absolute;
+  top: 38px;
+  left: 38px;
+}
+
+#look-zone {
+  position: absolute;
+  top: 50px;
+  right: 0;
+  width: 55%;
+  height: calc(100% - 110px);
+  pointer-events: auto;
+}
+
+#action-buttons {
+  position: absolute;
+  bottom: 65px;
+  right: 16px;
+  pointer-events: auto;
+  display: grid;
+  grid-template-columns: repeat(3, 58px);
+  gap: 8px;
+}
+
+#action-buttons button {
+  height: 54px;
+  border-radius: 10px;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(15, 20, 35, 0.8);
+  color: #fff;
+  font-weight: 800;
+  font-size: 11px;
+}
+
+#btn-shoot {
+  background: rgba(255, 42, 109, 0.85) !important;
+  grid-column: span 2;
+  font-size: 15px !important;
+}
+
+#slot-bar {
+  position: absolute;
+  bottom: 12px;
+  left: 50%;
+  transform: translateX(-50%);
+  display: flex;
+  gap: 6px;
+  pointer-events: auto;
+}
+
+.slot-btn {
+  padding: 8px 10px;
+  font-size: 10px;
+  font-weight: 700;
+  background: rgba(15, 20, 35, 0.85);
+  color: #a0b0c8;
+  border: 1px solid #2d3852;
+  border-radius: 5px;
+}
+
+.slot-btn.active { border-color: #00ffcc; color: #00ffcc; }
+
+#scope-overlay {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  display: none;
+  z-index: 5;
+  background: radial-gradient(circle, transparent 28%, rgba(5, 8, 15, 0.96) 30%);
+}
+
+#flash-overlay, #damage-overlay {
+  position: fixed;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  z-index: 20;
+  transition: opacity 0.3s;
+}
+#flash-overlay { background: #fff; }
+#damage-overlay { background: rgba(255, 0, 50, 0.45); }
