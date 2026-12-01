@@ -2,65 +2,132 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>NEON ARENA // Fast-Paced Browser FPS</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>NEON ARENA // Mobile P2P & Bot FPS</title>
   <link rel="stylesheet" href="style.css" />
 </head>
 <body>
 
-  <!-- Menu Overlay -->
+  <!-- Start & Loadout Menu -->
   <div id="overlay">
-    <h1>NEON ARENA</h1>
-    <p class="sub">
-      High-speed 3D browser arena shooter. Slide, dash, and switch weapons
-      to rack up eliminations against arena bots.
-    </p>
-    <button id="play-btn">CLICK TO PLAY</button>
-    <div class="controls-grid">
-      <div><b>WASD</b> — Move</div>
-      <div><b>SPACE</b> — Jump / Double Jump</div>
-      <div><b>SHIFT</b> — Speed Dash</div>
-      <div><b>LEFT CLICK</b> — Shoot</div>
-      <div><b>RIGHT CLICK</b> — Sniper Zoom</div>
-      <div><b>1 / 2 / 3</b> — Switch Weapons</div>
-      <div><b>R</b> — Reload</div>
-      <div><b>ESC</b> — Pause</div>
+    <div class="header-row">
+      <h1>NEON ARENA</h1>
+      <div class="coin-pill">🪙 <span id="menu-coins">0</span> COINS</div>
     </div>
+
+    <!-- Mode & Room Connection Box -->
+    <div class="mp-panel">
+      <div class="mp-tabs">
+        <button id="mode-bots" class="mode-btn active" type="button">PLAY VS BOTS</button>
+        <button id="mode-p2p" class="mode-btn" type="button">LOCAL / P2P MULTIPLAYER</button>
+      </div>
+
+      <div id="p2p-controls" style="display:none;">
+        <div class="room-row">
+          <button id="host-btn" type="button">CREATE ROOM</button>
+          <span id="my-room-code">CODE: ---</span>
+        </div>
+        <div class="room-row">
+          <input id="join-code-input" type="text" placeholder="Enter Friend's 4-Letter Code" maxlength="6" />
+          <button id="join-btn" type="button">JOIN ROOM</button>
+        </div>
+        <div id="net-status">Status: Ready to Host or Join</div>
+      </div>
+    </div>
+
+    <!-- Map & Weapon Loadout -->
+    <div class="selectors">
+      <div class="sel-box">
+        <label>MAP</label>
+        <select id="map-select">
+          <option value="block">Block Arena</option>
+          <option value="city">Neon Cityscape</option>
+          <option value="beach">Beach Town</option>
+          <option value="temple">Cyber Temple</option>
+        </select>
+      </div>
+
+      <div class="sel-box">
+        <label>PRIMARY</label>
+        <select id="primary-select"></select>
+      </div>
+
+      <div class="sel-box">
+        <label>SECONDARY</label>
+        <select id="secondary-select"></select>
+      </div>
+
+      <div class="sel-box">
+        <label>MELEE / KNIFE</label>
+        <select id="melee-select"></select>
+      </div>
+
+      <div class="sel-box">
+        <label>BOMB / THROWABLE</label>
+        <select id="bomb-select"></select>
+      </div>
+    </div>
+
+    <button id="unlock-btn" type="button" style="display:none;">UNLOCK SELECTED WEAPON</button>
+    <button id="play-btn" type="button">PLAY NOW</button>
   </div>
 
-  <!-- Sniper Scope -->
+  <!-- Scope, Flash & Hit Overlays -->
   <div id="scope-overlay"></div>
+  <div id="flash-overlay"></div>
+  <div id="damage-overlay"></div>
 
   <!-- Heads-Up Display -->
   <div id="hud">
     <div id="top-bar">
       <div class="stat">KILLS: <span id="kills-val">0</span></div>
-      <div class="stat">STREAK: <span id="streak-val">0</span></div>
+      <div class="stat">🪙 <span id="hud-coins">0</span></div>
+      <div class="stat" id="players-online">BOTS</div>
+      <button id="menu-btn" type="button">MENU</button>
     </div>
 
     <div id="crosshair"></div>
     <div id="hitmarker"></div>
 
-    <div id="bottom-left">
-      <div class="hud-label">SHIELD</div>
-      <div id="health-val">100</div>
-      <div class="hud-label" style="margin-top:6px;">DASH ENERGY</div>
+    <div id="top-left">
+      <div class="hud-label">HP: <b id="health-val">100</b></div>
       <div id="dash-bar-wrap"><div id="dash-bar"></div></div>
     </div>
 
-    <div id="bottom-right">
-      <div id="weapon-name">PULSE RIFLE</div>
+    <div id="top-right">
+      <div id="weapon-name">ASSAULT RIFLE</div>
       <div id="ammo-val">30 / 30</div>
-      <div id="weapon-keys">[1] RIFLE &nbsp; [2] SNIPER &nbsp; [3] ROCKET</div>
+    </div>
+
+    <!-- Mobile Touch Controls -->
+    <div id="joystick-zone">
+      <div id="joystick-base"><div id="joystick-stick"></div></div>
+    </div>
+
+    <div id="look-zone"></div>
+
+    <div id="action-buttons">
+      <button id="btn-shoot" type="button">FIRE</button>
+      <button id="btn-jump" type="button">JUMP</button>
+      <button id="btn-dash" type="button">DASH</button>
+      <button id="btn-scope" type="button">AIM</button>
+      <button id="btn-reload" type="button">RELOAD</button>
+    </div>
+
+    <div id="slot-bar">
+      <button class="slot-btn active" data-slot="0" type="button">1: PRIMARY</button>
+      <button class="slot-btn" data-slot="1" type="button">2: PISTOL</button>
+      <button class="slot-btn" data-slot="2" type="button">3: KNIFE</button>
+      <button class="slot-btn" data-slot="3" type="button">4: BOMB</button>
     </div>
   </div>
 
-  <!-- Three.js Import Map -->
+  <!-- PeerJS for Serverless WebRTC Multiplayer -->
+  <script src="https://unpkg.com"></script>
   <script type="importmap">
     {
       "imports": {
-        "three": "https://unpkg.com",
-        "three/addons/": "https://unpkg.com"
+        "three": "https://unpkg.com"
       }
     }
   </script>
